@@ -188,6 +188,39 @@ def migrar_bloqueio_execucao_supervisionada(conexao):
     )
 
 
+def migrar_ingestao_local(conexao):
+    """Extensão aditiva, opt-in, dentro da transação de ingestão integrada."""
+    conexao.execute(
+        """
+        CREATE TABLE IF NOT EXISTS ingestoes_locais (
+            intent_id TEXT PRIMARY KEY,
+            video_id TEXT NOT NULL,
+            video_revision INTEGER NOT NULL CHECK (video_revision > 0),
+            intent_revision INTEGER NOT NULL CHECK (intent_revision > 0),
+            projeto_id TEXT NOT NULL REFERENCES projetos(id) ON DELETE RESTRICT,
+            conteudo_id TEXT NOT NULL UNIQUE REFERENCES conteudos(id) ON DELETE RESTRICT,
+            fingerprint TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            registro_fingerprint TEXT NOT NULL,
+            resultado_json TEXT NOT NULL,
+            media_sha256 TEXT NOT NULL,
+            media_root_id TEXT NOT NULL,
+            media_relative_path TEXT NOT NULL,
+            data_criacao TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
+    conexao.execute(
+        "CREATE INDEX IF NOT EXISTS idx_ingestoes_video ON ingestoes_locais(video_id)"
+    )
+    conexao.execute(
+        "CREATE INDEX IF NOT EXISTS idx_ingestoes_hash ON ingestoes_locais(media_sha256)"
+    )
+    conexao.execute(
+        "CREATE INDEX IF NOT EXISTS idx_ingestoes_local ON ingestoes_locais(media_root_id, media_relative_path)"
+    )
+
+
 def atualizar_schema_existente(
     conexao,
 ):

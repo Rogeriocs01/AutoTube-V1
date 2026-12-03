@@ -19,12 +19,15 @@ def salvar_projeto(
     slug=None,
     descricao=None,
     ativo=True,
+    *,
+    conexao=None,
 ):
     """
     Cria ou atualiza um projeto.
     """
 
-    conexao = conectar_banco()
+    propria = conexao is None
+    conexao = conectar_banco() if propria else conexao
 
     try:
         conexao.execute(
@@ -58,10 +61,12 @@ def salvar_projeto(
             ),
         )
 
-        conexao.commit()
+        if propria:
+            conexao.commit()
 
     finally:
-        conexao.close()
+        if propria:
+            conexao.close()
 
 
 def obter_projeto(
@@ -131,6 +136,8 @@ def salvar_conteudo(
     conteudo_pai_id=None,
     drive_file_id=None,
     status="PENDENTE",
+    *,
+    conexao=None,
 ):
     """
     Cria ou atualiza um conteúdo.
@@ -143,7 +150,8 @@ def salvar_conteudo(
         como YT_0001.
     """
 
-    conexao = conectar_banco()
+    propria = conexao is None
+    conexao = conectar_banco() if propria else conexao
 
     try:
         conexao.execute(
@@ -189,10 +197,12 @@ def salvar_conteudo(
             ),
         )
 
-        conexao.commit()
+        if propria:
+            conexao.commit()
 
     finally:
-        conexao.close()
+        if propria:
+            conexao.close()
 
 
 def obter_conteudo(
@@ -329,6 +339,8 @@ def salvar_metadados(
     categoria=None,
     thumbnail_drive_id=None,
     thumbnail_nome_arquivo=None,
+    *,
+    conexao=None,
 ):
     """
     Cria ou atualiza os metadados
@@ -338,7 +350,8 @@ def salvar_metadados(
     da thumbnail vinculada ao conteúdo.
     """
 
-    conexao = conectar_banco()
+    propria = conexao is None
+    conexao = conectar_banco() if propria else conexao
 
     try:
         conexao.execute(
@@ -387,10 +400,12 @@ def salvar_metadados(
             ),
         )
 
-        conexao.commit()
+        if propria:
+            conexao.commit()
 
     finally:
-        conexao.close()
+        if propria:
+            conexao.close()
 
 
 def obter_metadados(

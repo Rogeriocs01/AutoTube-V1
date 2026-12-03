@@ -3,17 +3,32 @@ Interface oficial de integração do AutoTube com o ecossistema.
 
 Camada fina: não contém regras de negócio, não acessa SQLite
 nem executa o pipeline diretamente. As operações são delegadas
-ao serviço interno de publicação.
+ao serviço interno correspondente, de publicação ou ingestão local.
 """
-
-from core.servico_publicacao_db import servico_publicacao_db
-
 
 class InterfaceAutoTube:
     """Porta pública de integração do AutoTube."""
 
     def __init__(self, servico=None):
-        self._servico = servico or servico_publicacao_db
+        self._servico_injetado = servico
+
+    @property
+    def _servico(self):
+        # Ingestão local não importa pipeline, integrações ou logger.
+        if self._servico_injetado is None:
+            from core.servico_publicacao_db import servico_publicacao_db
+            return servico_publicacao_db
+        return self._servico_injetado
+
+    def ingerir_conteudo_local(self, entrada):
+        """Contrato v1 integrado: registra referência e metadados, nunca publica."""
+        from core.ingestao_local import ingerir_conteudo_local
+        return ingerir_conteudo_local(entrada)
+
+    def registrar_projeto_local(self, projeto_id, nome):
+        """Registro explícito local; não autentica nem verifica canal."""
+        from core.ingestao_local import registrar_projeto_local
+        return registrar_projeto_local(projeto_id, nome)
 
     def solicitar_publicacao(
         self,
