@@ -272,8 +272,9 @@ def criar_solicitacao_atomica(
             ).fetchone()
             if conteudo_atual is None or metadados_atuais is None:
                 raise SnapshotDesatualizadoError()
+            from core.snapshot_publicacao import incluir_revisao_ingestao
             snapshot_atual = calcular_fingerprint_snapshot(
-                dict(conteudo_atual),
+                incluir_revisao_ingestao(conexao, dict(conteudo_atual)),
                 dict(metadados_atuais),
                 {
                     "conteudo_id": conteudo_id,

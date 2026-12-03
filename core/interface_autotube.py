@@ -35,6 +35,16 @@ class InterfaceAutoTube:
         from core.ingestao_local import consultar_ingestao_local
         return consultar_ingestao_local(intent_id)
 
+    def atualizar_ingestao_local(self, entrada):
+        """Revisão explícita v1 de metadados, sem trocar mídia ou identidades."""
+        from core.revisao_ingestao_local import atualizar_ingestao_local
+        return atualizar_ingestao_local(entrada)
+
+    def consultar_revisao_ingestao_local(self, intent_id, update_id=None):
+        """Consulta somente leitura da versão corrente e de uma operação."""
+        from core.revisao_ingestao_local import consultar_revisao_ingestao_local
+        return consultar_revisao_ingestao_local(intent_id, update_id)
+
     def solicitar_publicacao(
         self,
         conteudo_id,

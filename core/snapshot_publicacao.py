@@ -46,6 +46,26 @@ def _selecionar_campos(dados, campos):
     }
 
 
+def incluir_revisao_ingestao(conexao, conteudo):
+    """Inclui head auditável só para conteúdos com revisão local explícita.
+
+    Legado conserva seu fingerprint. A revisão monotônica impede ABA, inclusive
+    para tags, thumbnail e visibilidade sem projeção no schema legado.
+    """
+    if conteudo.get('origem') != 'CREATOR_OS_LOCAL_V1':
+        return conteudo
+    from core.revisao_ingestao_local import _existe, _corrente
+    if not _existe(conexao, 'revisoes_ingestao_local'):
+        return conteudo
+    original = conexao.execute('SELECT * FROM ingestoes_locais WHERE conteudo_id=?', (conteudo['id'],)).fetchone()
+    if original is None:
+        raise ValueError('registro de ingestão inconsistente')
+    _, current = _corrente(conexao, original)
+    if current['intent_revision'] == original['intent_revision']:
+        return conteudo
+    return dict(conteudo, revisao_ingestao_fingerprint=current['fingerprint'])
+
+
 def calcular_fingerprint_snapshot(conteudo, metadados, parametros):
     """Calcula SHA-256 sobre uma representação canônica e não volátil."""
 
@@ -64,6 +84,8 @@ def calcular_fingerprint_snapshot(conteudo, metadados, parametros):
             CAMPOS_PARAMETROS_SNAPSHOT,
         ),
     }
+    if 'revisao_ingestao_fingerprint' in conteudo:
+        snapshot['revisao_ingestao_fingerprint'] = conteudo['revisao_ingestao_fingerprint']
     serializado = json.dumps(
         snapshot,
         ensure_ascii=False,

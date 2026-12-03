@@ -265,3 +265,13 @@ eventual ingestão posterior continua submetida à transação e aos conflitos i
 originais. O consumidor deve manter a mesma intenção, revalidar sua revisão, guardar
 tentativas anteriores e obter confirmação explícita antes da recuperação. Resultado
 desconhecido não pode ser substituído por uma revisão diferente sem reconciliação.
+
+## Revisões explícitas anteriores à publicação — AT-INT-03B.4
+
+O contrato separado `docs/revisao-ingestao-local-v1.md` acrescenta
+`atualizar_ingestao_local` e `consultar_revisao_ingestao_local`. A ingestão comum
+continua imutável: não vira upsert e não aceita nova revisão para uma intenção
+existente. Entrada/resultado iniciais permanecem no ledger original; replay e
+consulta v1 continuam devolvendo essa versão inicial, reconhecendo a cadeia de
+revisões autorizadas na verificação da projeção. Para consultar o head revisado,
+usar o novo método, não interpretar o resultado inicial como versão corrente.

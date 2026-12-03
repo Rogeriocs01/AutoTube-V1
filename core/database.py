@@ -221,6 +221,20 @@ def migrar_ingestao_local(conexao):
     )
 
 
+def migrar_revisoes_ingestao_local(conexao):
+    """Histórico append-only; não altera o ledger de ingestão v1."""
+    conexao.execute('''CREATE TABLE IF NOT EXISTS revisoes_ingestao_local (
+        update_id TEXT PRIMARY KEY,
+        intent_id TEXT NOT NULL REFERENCES ingestoes_locais(intent_id) ON DELETE RESTRICT,
+        intent_revision INTEGER NOT NULL,
+        request_fingerprint TEXT NOT NULL,
+        request_json TEXT NOT NULL,
+        resultado_json TEXT NOT NULL,
+        registro_fingerprint TEXT NOT NULL,
+        data_criacao TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(intent_id, intent_revision))''')
+
+
 def atualizar_schema_existente(
     conexao,
 ):

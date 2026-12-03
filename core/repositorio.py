@@ -231,7 +231,8 @@ def obter_conteudo(
         if linha is None:
             return None
 
-        return dict(linha)
+        from core.snapshot_publicacao import incluir_revisao_ingestao
+        return incluir_revisao_ingestao(conexao, dict(linha))
 
     finally:
         conexao.close()
@@ -267,7 +268,8 @@ def obter_conteudo_por_id_legado(
         if linha is None:
             return None
 
-        return dict(linha)
+        from core.snapshot_publicacao import incluir_revisao_ingestao
+        return incluir_revisao_ingestao(conexao, dict(linha))
 
     finally:
         conexao.close()

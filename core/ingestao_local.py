@@ -177,7 +177,7 @@ def _configuracao():
 
 
 @contextmanager
-def _fixar_caminho(path, *, leitura=False):
+def _fixar_caminho(path, *, leitura=False, sem_escrita=False):
     """Abre cada componente SEM seguir reparse points e sem share-delete.
 
     Ancestrais ficam presos até o fechamento do arquivo; mídia aberta somente
@@ -207,7 +207,7 @@ def _fixar_caminho(path, *, leitura=False):
         for part in reversed((path, *path.parents)):
             leaf = part == path
             access = 0x80000000 if leaf and leitura else 0x80
-            handle = create(str(part), access, 1 if leaf and leitura else 3,
+            handle = create(str(part), access, 1 if leaf and (leitura or sem_escrita) else 3,
                             None, 3, 0x00200000 | 0x02000000, None)
             if handle == ctypes.c_void_p(-1).value:
                 raise OSError(ctypes.get_last_error(), 'path_unavailable')
@@ -321,8 +321,8 @@ def ingerir_conteudo_local(entrada):
         if existing is not None:
             if existing['fingerprint'] != fingerprint:
                 _erro('identity_conflict')
-            if existing['registro_fingerprint'] != _registro_fingerprint(conn, existing['conteudo_id']):
-                _erro('record_drift')
+            from core.revisao_ingestao_local import _corrente
+            _corrente(conn, existing)
             project = conn.execute('SELECT ativo FROM projetos WHERE id = ?', (payload['project_id'],)).fetchone()
             if project is None or project['ativo'] != 1:
                 _erro('project_unavailable')
@@ -382,7 +382,7 @@ def consultar_ingestao_local(intent_id):
     data, _ = _configuracao()
     path = data / 'autotube.db'
     try:
-        with _fixar_caminho(path):
+        with _fixar_caminho(path, sem_escrita=True):
             if any(Path(str(path) + suffix).exists() and Path(str(path) + suffix).stat().st_size
                    for suffix in ('-wal', '-shm', '-journal')):
                 _erro('storage_unavailable')
@@ -399,8 +399,8 @@ def consultar_ingestao_local(intent_id):
                         _erro('record_drift')
                     result = None
                 else:
-                    if row['conteudo_id'] != content_id or row['registro_fingerprint'] != _registro_fingerprint(conn, content_id):
-                        _erro('record_drift')
+                    from core.revisao_ingestao_local import _corrente
+                    _corrente(conn, row)
                     result = json.loads(row['resultado_json'])
                 return {'schema_version': 1, 'intent_id': intent_id,
                         'status': 'INGESTED_LOCAL' if result else 'ABSENT',
