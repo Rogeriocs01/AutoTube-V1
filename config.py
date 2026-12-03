@@ -1,5 +1,6 @@
 ﻿from pathlib import Path
 import sys
+import os
 
 
 if getattr(sys, "frozen", False):
@@ -8,9 +9,12 @@ else:
     BASE_DIR = Path(__file__).resolve().parent
 
 
+_data_root = os.environ.get("AUTOTUBE_DATA_ROOT")
+
 PASTA_AUTOTUBE_DATA = (
-    BASE_DIR.parent
-    / "AutoTube Data"
+    Path(_data_root).expanduser().resolve()
+    if _data_root
+    else BASE_DIR.parent / "AutoTube Data"
 )
 
 PASTA_DADOS = (
