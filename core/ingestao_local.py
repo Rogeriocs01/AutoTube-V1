@@ -372,6 +372,47 @@ def ingerir_conteudo_local(entrada):
         return result
 
 
+def consultar_ingestao_local(intent_id):
+    """Read-only v1 lookup. ABSENT is a snapshot, not a reservation.
+
+    New ingestion still checks identity atomically. Missing ledger is expected
+    before the first successful ingestion, but an orphan content is not absence.
+    """
+    _id(intent_id)
+    data, _ = _configuracao()
+    path = data / 'autotube.db'
+    try:
+        with _fixar_caminho(path):
+            if any(Path(str(path) + suffix).exists() and Path(str(path) + suffix).stat().st_size
+                   for suffix in ('-wal', '-shm', '-journal')):
+                _erro('storage_unavailable')
+            conn = sqlite3.connect(path.as_uri() + '?mode=ro&immutable=1', uri=True)
+            conn.row_factory = sqlite3.Row
+            try:
+                conn.execute('PRAGMA query_only=ON')
+                conn.execute('BEGIN')
+                exists = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingestoes_locais'").fetchone()
+                row = conn.execute('SELECT * FROM ingestoes_locais WHERE intent_id=?', (intent_id,)).fetchone() if exists else None
+                content_id = 'creatoros_' + hashlib.sha256(intent_id.encode('utf-8')).hexdigest()
+                if row is None:
+                    if conn.execute('SELECT 1 FROM conteudos WHERE id=?', (content_id,)).fetchone():
+                        _erro('record_drift')
+                    result = None
+                else:
+                    if row['conteudo_id'] != content_id or row['registro_fingerprint'] != _registro_fingerprint(conn, content_id):
+                        _erro('record_drift')
+                    result = json.loads(row['resultado_json'])
+                return {'schema_version': 1, 'intent_id': intent_id,
+                        'status': 'INGESTED_LOCAL' if result else 'ABSENT',
+                        'content_id': content_id if result else None,
+                        'fingerprint': row['fingerprint'] if row else None, 'result': result,
+                        'publication_created': False, 'queue_created': False}
+            finally:
+                conn.close()
+    except (sqlite3.Error, OSError):
+        raise ErroIngestaoLocal('storage_unavailable') from None
+
+
 def registrar_projeto_local(projeto_id, nome):
     """Cadastro imutável explícito; reutiliza projeto existente sem sobrescrevê-lo."""
     _id(projeto_id)

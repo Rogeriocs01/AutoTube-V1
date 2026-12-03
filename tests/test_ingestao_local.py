@@ -96,6 +96,32 @@ class IngestaoLocalTests(unittest.TestCase):
         self.assertEqual(self.payload, json.loads(ledger['payload_json']))
         self.assertEqual(before, (self.file.read_bytes(), self.file.stat().st_mtime_ns))
 
+    def test_consulta_somente_leitura_ausencia_rollback_e_ingestao_existente(self):
+        path = self.data / 'autotube.db'
+        before = path.read_bytes()
+        absent = self.api.consultar_ingestao_local(self.payload['intent_id'])
+        self.assertEqual(absent['status'], 'ABSENT')
+        self.assertIsNone(absent['result'])
+        self.assertEqual(path.read_bytes(), before)
+        payload = copy.deepcopy(self.payload)
+        payload['project_id'] = 'projeto-ainda-ausente'
+        self.error('project_unavailable', payload)
+        self.assertEqual(self.api.consultar_ingestao_local(payload['intent_id'])['status'], 'ABSENT')
+        with closing(sqlite3.connect(path)) as conn:
+            self.assertIsNone(conn.execute("SELECT name FROM sqlite_master WHERE name='ingestoes_locais'").fetchone())
+        result = self.ingest()
+        with closing(sqlite3.connect(path)) as conn:
+            conn.execute("UPDATE projetos SET ativo=0 WHERE id='projeto'")
+            conn.commit()
+        self.error('project_unavailable')  # This error alone is NOT proof of absence.
+        before = path.read_bytes()
+        found = self.api.consultar_ingestao_local(self.payload['intent_id'])
+        self.assertEqual(found['status'], 'INGESTED_LOCAL')
+        self.assertEqual(found['result'], result)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertFalse(found['publication_created'])
+        self.assertFalse(found['queue_created'])
+
     def test_repeticao_reabertura_fingerprint_e_ordem_de_chaves(self):
         first = self.ingest()
         self.api = InterfaceAutoTube()

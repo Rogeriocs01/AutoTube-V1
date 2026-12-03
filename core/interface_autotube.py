@@ -30,6 +30,11 @@ class InterfaceAutoTube:
         from core.ingestao_local import registrar_projeto_local
         return registrar_projeto_local(projeto_id, nome)
 
+    def consultar_ingestao_local(self, intent_id):
+        """Consulta isolada somente leitura; não migra schema nem cria conteúdo."""
+        from core.ingestao_local import consultar_ingestao_local
+        return consultar_ingestao_local(intent_id)
+
     def solicitar_publicacao(
         self,
         conteudo_id,

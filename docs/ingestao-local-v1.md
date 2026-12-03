@@ -241,3 +241,27 @@ semântica Windows; a missão não realizou teste em NAS real. Não há garantia
 administrador hostil, alteração offline do SQLite, reconfiguração maliciosa do
 processo, alias de compartilhamento/8.3 ou manipulação direta por outro programa.
 Não há reconciliação automática ou mudança de estados supervisionados.
+
+## Consulta somente leitura — BUG-004 / AT-INT-03B.3-FIX-01
+
+`InterfaceAutoTube.consultar_ingestao_local(intent_id)` consulta a intenção literal
+sem migrar schema, registrar conteúdo ou chamar publicação. Exige o mesmo isolamento
+e configuração de raízes do contrato. Retorna `schema_version: 1`, `intent_id`,
+`status` (`ABSENT` ou `INGESTED_LOCAL`), `content_id`, `fingerprint`, `result`,
+`publication_created: false` e `queue_created: false`. Em ausência, os três campos
+de conteúdo são nulos; em presença, `result` contém o retorno v1 preservado.
+
+A consulta usa SQLite somente leitura e recusa sidecars ativos/não vazios. Também
+recusa conteúdo órfão ou registro alterado (`record_drift`); erro/indisponibilidade
+nunca equivale a ausência. Não exige projeto ativo para consultar registro existente.
+
+`ingestoes_locais` é criada sob demanda **na transação de ingestão**, não no cadastro
+do projeto. Uma tentativa `project_unavailable` pode reverter a criação da tabela.
+Por outro lado, o mesmo erro em um replay de conteúdo já ingerido pode significar
+projeto posteriormente desativado: o código do erro, sozinho, não prova ausência.
+
+`ABSENT` é evidência de consulta, não reserva nem permissão para sobrescrever. Uma
+eventual ingestão posterior continua submetida à transação e aos conflitos imutáveis
+originais. O consumidor deve manter a mesma intenção, revalidar sua revisão, guardar
+tentativas anteriores e obter confirmação explícita antes da recuperação. Resultado
+desconhecido não pode ser substituído por uma revisão diferente sem reconciliação.
