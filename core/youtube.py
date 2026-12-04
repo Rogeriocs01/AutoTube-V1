@@ -228,12 +228,38 @@ def validar_canal_youtube():
     return False
 
 
+def _criar_requisicao_video(youtube, midia, *, corpo_legado=None, metadados_efetivos=None):
+    """Fronteira única do cliente; testes usam fake, nunca conecta/autentica aqui."""
+    if (corpo_legado is None) == (metadados_efetivos is None):
+        raise ValueError('metadata_invalid')
+    if metadados_efetivos is not None:
+        from core.metadados_efetivos import validar_contrato_efetivo
+        request = validar_contrato_efetivo(metadados_efetivos)
+        corpo_legado = request['body']
+    return youtube.videos().insert(part='snippet,status', body=corpo_legado, media_body=midia)
+
+
+def _criar_requisicao_playlist(youtube, youtube_id, playlist_id):
+    return youtube.playlistItems().insert(part='snippet', body={'snippet': {
+        'playlistId': playlist_id, 'resourceId': {'kind': 'youtube#video', 'videoId': youtube_id}}})
+
+
+def _criar_requisicao_thumbnail(youtube, youtube_id, midia):
+    return youtube.thumbnails().set(videoId=youtube_id, media_body=midia)
+
+
 def publicar_video(
     caminho_video: Path,
     titulo: str,
     descricao: str = "",
     privacidade: str | None = None,
+    *,
+    metadados_efetivos=None,
 ):
+    # 04B compila e testa a fronteira, mas NÃO habilita o uploader para ingestão.
+    if metadados_efetivos is not None:
+        from core.origem_midia import bloquear_execucao_local
+        bloquear_execucao_local({'origem': 'CREATOR_OS_LOCAL_V1'})
     if not caminho_video.exists():
         print(
             f"\nArquivo não encontrado: "
@@ -296,11 +322,7 @@ def publicar_video(
     )
 
     try:
-        requisicao = youtube.videos().insert(
-            part="snippet,status",
-            body=corpo,
-            media_body=midia,
-        )
+        requisicao = _criar_requisicao_video(youtube, midia, corpo_legado=corpo)
 
         resposta = None
 
@@ -511,20 +533,7 @@ def adicionar_video_playlist(
             if not page_token:
                 break
 
-        corpo = {
-            "snippet": {
-                "playlistId": playlist_id,
-                "resourceId": {
-                    "kind": "youtube#video",
-                    "videoId": youtube_id,
-                },
-            }
-        }
-
-        youtube.playlistItems().insert(
-            part="snippet",
-            body=corpo,
-        ).execute()
+        _criar_requisicao_playlist(youtube, youtube_id, playlist_id).execute()
 
         print(
             "\nVídeo adicionado à playlist "
@@ -756,10 +765,7 @@ def definir_thumbnail_youtube(
             resumable=False,
         )
 
-        youtube.thumbnails().set(
-            videoId=youtube_id,
-            media_body=midia,
-        ).execute()
+        _criar_requisicao_thumbnail(youtube, youtube_id, midia).execute()
 
         print(
             "\nThumbnail definida "

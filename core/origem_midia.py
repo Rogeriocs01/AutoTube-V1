@@ -90,6 +90,8 @@ class MidiaPreparada:
     evidencia: dict
     conteudo: dict
     metadados: dict
+    payload: dict
+    registro: dict
 
 
 @contextmanager
@@ -115,7 +117,7 @@ def preparar_referencia(entrada):
                             publication_allowed=False, execution_allowed=False, authorization_created=False,
                             publication_created=False, queue_created=False)
             metadata = dict(conn.execute('SELECT * FROM metadados WHERE conteudo_id=?', (request['content_id'],)).fetchone())
-            yield MidiaPreparada(path, evidence, incluir_revisao_ingestao(conn, conteudo), metadata)
+            yield MidiaPreparada(path, evidence, incluir_revisao_ingestao(conn, conteudo), metadata, payload, current)
 
 
 def preparar_midia_local(entrada):

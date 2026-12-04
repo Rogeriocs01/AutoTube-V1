@@ -4,12 +4,14 @@ from core.logger import obter_logger
 from core.pipeline import (
     excluir_arquivo_temporario,
     processar_publicacao,
+    preparar_publicacao_local,
 )
 
 from core.origem_midia import (
-    usa_origem_local, bloquear_execucao_local, preparar_referencia, requisicao_midia_atual,
+    usa_origem_local, bloquear_execucao_local, requisicao_midia_atual,
 )
 from core.ingestao_local import ErroIngestaoLocal
+
 
 from core.drive import (
     baixar_thumbnail,
@@ -453,13 +455,16 @@ class ServicoPublicacaoDB:
 
     def _previsualizar_midia_local(self, parametros, metadados):
         snapshot = None
+        effective = None
         blockers = [{"codigo": "local_execution_blocked",
                      "mensagem": "Preparação de mídia somente; autorização e execução bloqueadas nesta fase."}]
         try:
             request = requisicao_midia_atual(parametros["conteudo_id"])
-            with preparar_referencia(request) as prepared:
+            with preparar_publicacao_local(request, parametros) as (prepared, effective):
                 preparation = prepared.evidencia
-                snapshot = calcular_fingerprint_snapshot(prepared.conteudo, prepared.metadados, parametros)
+                snapshot = effective['binding']['snapshot_fingerprint']
+                for error in effective['errors']:
+                    blockers.append({'codigo': error['code'], 'mensagem': error['guidance'], 'campo': error['field']})
         except ErroIngestaoLocal as error:
             changed = error.codigo in {"integrity_mismatch", "revision_conflict", "record_drift"}
             preparation = {"schema_version": 1, "status": 'MEDIA_CHANGED' if changed else 'MEDIA_UNAVAILABLE',
@@ -472,6 +477,7 @@ class ServicoPublicacaoDB:
              "midia_validada": preparation['status'] == 'MEDIA_VALIDATED', "titulo_presente": bool(metadados.get('titulo'))},
             snapshot_fingerprint=snapshot)
         result['preparacao_midia'] = preparation
+        result['metadados_efetivos'] = effective
         result['limitacoes'] = [item for item in result['limitacoes'] if item['codigo'] != 'arquivo_remoto_nao_verificado']
         result['limitacoes'].append({"codigo": "preparacao_sem_execucao",
             "mensagem": "Evidência de mídia não é autorização; execução futura exige nova validação com lease ativo."})

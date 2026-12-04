@@ -47,7 +47,7 @@ def _selecionar_campos(dados, campos):
 
 
 def incluir_revisao_ingestao(conexao, conteudo):
-    """Inclui head auditável só para conteúdos com revisão local explícita.
+    """Inclui head auditável da ingestão local, desde a revisão inicial.
 
     Legado conserva seu fingerprint. A revisão monotônica impede ABA, inclusive
     para tags, thumbnail e visibilidade sem projeção no schema legado.
@@ -55,14 +55,12 @@ def incluir_revisao_ingestao(conexao, conteudo):
     if conteudo.get('origem') != 'CREATOR_OS_LOCAL_V1':
         return conteudo
     from core.revisao_ingestao_local import _existe, _corrente
-    if not _existe(conexao, 'revisoes_ingestao_local'):
-        return conteudo
+    if not _existe(conexao, 'ingestoes_locais'):
+        raise ValueError('registro de ingestão requerido')
     original = conexao.execute('SELECT * FROM ingestoes_locais WHERE conteudo_id=?', (conteudo['id'],)).fetchone()
     if original is None:
         raise ValueError('registro de ingestão inconsistente')
     _, current = _corrente(conexao, original)
-    if current['intent_revision'] == original['intent_revision']:
-        return conteudo
     return dict(conteudo, revisao_ingestao_fingerprint=current['fingerprint'])
 
 

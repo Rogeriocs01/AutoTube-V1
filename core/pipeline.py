@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 from core.drive import (
     baixar_thumbnail,
     baixar_video,
@@ -29,6 +31,20 @@ NOMES_PRIVACIDADE = {
     "public": "PÚBLICO",
     "unlisted": "NÃO LISTADO",
 }
+
+
+@contextmanager
+def preparar_publicacao_local(entrada, parametros):
+    """Compila metadados no motor existente mantendo os leases ativos.
+
+    Não conecta ao cliente, autentica ou concede autorização de execução.
+    """
+    from core.metadados_efetivos import preparar_metadados_efetivos
+    from core.snapshot_publicacao import calcular_fingerprint_snapshot
+    with preparar_midia_pipeline(entrada) as prepared:
+        snapshot = calcular_fingerprint_snapshot(prepared.conteudo, prepared.metadados, parametros)
+        with preparar_metadados_efetivos(prepared, parametros, snapshot) as effective:
+            yield prepared, effective
 
 
 def excluir_arquivo_temporario(
