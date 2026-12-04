@@ -18,6 +18,8 @@ from config import EXTENSOES_VIDEO
 from core import database
 from core.repositorio import salvar_conteudo, salvar_metadados, salvar_projeto
 
+_DESCRITORES_MIDIA_LEITURA = set()
+
 
 class ErroIngestaoLocal(ValueError):
     """Erro público estável, sem caminho físico ou exceção interna."""
@@ -129,7 +131,7 @@ def _pares_unicos(pairs):
     return result
 
 
-def _configuracao():
+def _configuracao(*, verificar_disponibilidade_raizes=True):
     try:
         if os.name != 'nt':
             _erro('configuration_invalid')
@@ -162,8 +164,11 @@ def _configuracao():
             if not re.fullmatch('[a-zA-Z0-9_-]{1,100}', alias):
                 _erro('configuration_invalid')
             root = _absoluto(value)
-            _sem_links(root)
-            if not root.is_dir() or root.is_relative_to(data) or data.is_relative_to(root):
+            if verificar_disponibilidade_raizes:
+                _sem_links(root)
+                if not root.is_dir():
+                    _erro('configuration_invalid')
+            if root.is_relative_to(data) or data.is_relative_to(root):
                 _erro('configuration_invalid')
             for other in validated.values():
                 if root.is_relative_to(other) or other.is_relative_to(root):
@@ -224,7 +229,14 @@ def _fixar_caminho(path, *, leitura=False, sem_escrita=False):
                     raise OSError('directory_refused')
                 fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
                 owned[0] = False
-                stream = stack.enter_context(os.fdopen(fd, 'rb'))
+                _DESCRITORES_MIDIA_LEITURA.add(fd)
+                try:
+                    stream = stack.enter_context(os.fdopen(fd, 'rb'))
+                except BaseException:
+                    _DESCRITORES_MIDIA_LEITURA.discard(fd)
+                    os.close(fd)
+                    raise
+                stack.callback(_DESCRITORES_MIDIA_LEITURA.discard, fd)
         yield stream if leitura else None
 
 

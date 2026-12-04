@@ -6,6 +6,11 @@ from core.pipeline import (
     processar_publicacao,
 )
 
+from core.origem_midia import (
+    usa_origem_local, bloquear_execucao_local, preparar_referencia, requisicao_midia_atual,
+)
+from core.ingestao_local import ErroIngestaoLocal
+
 from core.drive import (
     baixar_thumbnail,
     mover_video_para_publicados,
@@ -108,9 +113,7 @@ class ServicoPublicacaoDB:
     ):
         erros = []
 
-        if not conteudo.get(
-            "id_legado"
-        ):
+        if not usa_origem_local(conteudo) and not conteudo.get("id_legado"):
             erros.append(
                 "ID legado não informado"
             )
@@ -122,9 +125,7 @@ class ServicoPublicacaoDB:
                 "Nome do arquivo não informado"
             )
 
-        if not conteudo.get(
-            "drive_file_id"
-        ):
+        if not usa_origem_local(conteudo) and not conteudo.get("drive_file_id"):
             erros.append(
                 "Drive File ID não informado"
             )
@@ -152,6 +153,11 @@ class ServicoPublicacaoDB:
         o formato esperado atualmente
         pelo pipeline legado.
         """
+
+        if usa_origem_local(conteudo):
+            return {"arquivo": conteudo["nome_arquivo"], "tipo_conteudo": conteudo.get("tipo"),
+                    "origem": conteudo["origem"], "conteudo_id": conteudo["id"],
+                    "media_request": requisicao_midia_atual(conteudo["id"]), "drive_id": None}
 
         return {
             "arquivo": conteudo[
@@ -389,6 +395,9 @@ class ServicoPublicacaoDB:
                 },
             )
 
+        if usa_origem_local(conteudo):
+            return self._previsualizar_midia_local(parametros, metadados)
+
         motivos_bloqueio = []
         publicacoes = listar_publicacoes(
             conteudo_id=parametros["conteudo_id"],
@@ -442,6 +451,32 @@ class ServicoPublicacaoDB:
             },
         )
 
+    def _previsualizar_midia_local(self, parametros, metadados):
+        snapshot = None
+        blockers = [{"codigo": "local_execution_blocked",
+                     "mensagem": "Preparação de mídia somente; autorização e execução bloqueadas nesta fase."}]
+        try:
+            request = requisicao_midia_atual(parametros["conteudo_id"])
+            with preparar_referencia(request) as prepared:
+                preparation = prepared.evidencia
+                snapshot = calcular_fingerprint_snapshot(prepared.conteudo, prepared.metadados, parametros)
+        except ErroIngestaoLocal as error:
+            changed = error.codigo in {"integrity_mismatch", "revision_conflict", "record_drift"}
+            preparation = {"schema_version": 1, "status": 'MEDIA_CHANGED' if changed else 'MEDIA_UNAVAILABLE',
+                           "code": error.codigo, "publication_allowed": False, "execution_allowed": False,
+                           "authorization_created": False, "publication_created": False, "queue_created": False}
+            blockers.append({"codigo": error.codigo, "mensagem": 'Arquivo alterado' if changed else 'Vídeo indisponível'})
+        result = self._resultado_previsualizacao(parametros, blockers,
+            {"parametros_validos": True, "conteudo_encontrado": True, "metadados_encontrados": True,
+             "id_legado_aplicavel": False, "drive_file_id_aplicavel": False,
+             "midia_validada": preparation['status'] == 'MEDIA_VALIDATED', "titulo_presente": bool(metadados.get('titulo'))},
+            snapshot_fingerprint=snapshot)
+        result['preparacao_midia'] = preparation
+        result['limitacoes'] = [item for item in result['limitacoes'] if item['codigo'] != 'arquivo_remoto_nao_verificado']
+        result['limitacoes'].append({"codigo": "preparacao_sem_execucao",
+            "mensagem": "Evidência de mídia não é autorização; execução futura exige nova validação com lease ativo."})
+        return result
+
     def criar_solicitacao(
         self,
         conteudo_id,
@@ -473,6 +508,7 @@ class ServicoPublicacaoDB:
             agendado_para=agendado_para,
         )
         conteudo_id = parametros["conteudo_id"]
+        bloquear_execucao_local(obter_conteudo(conteudo_id) or {"id": conteudo_id})
         privacidade = parametros["privacidade"]
         canal_id = parametros["canal_id"]
         prioridade = parametros["prioridade"]
@@ -1576,6 +1612,8 @@ class ServicoPublicacaoDB:
         conteudo,
     ):
         """Reexecuta somente a etapa DRIVE."""
+
+        bloquear_execucao_local(conteudo)
 
         self.registrar_evento_etapa(
             publicacao_id,

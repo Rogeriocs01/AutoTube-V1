@@ -12,6 +12,7 @@ from core.youtube import (
     validar_canal_youtube,
 )
 
+from core.origem_midia import bloquear_execucao_local, preparar_referencia as preparar_midia_pipeline
 from core.projetos import obter_projeto_ativo
 from core.logger import obter_logger
 
@@ -64,6 +65,7 @@ def preparar_proximo_video(
     video_id,
     video,
 ):
+    bloquear_execucao_local(video)
     print(
         "\n===== PREPARANDO PRÓXIMO VÍDEO ====="
     )
@@ -147,6 +149,7 @@ def _processar_publicacao(
     canal_id_solicitado=None,
     _arquivos_temporarios=None,
 ):
+    bloquear_execucao_local(video)
     if _arquivos_temporarios is None:
         _arquivos_temporarios = []
     notificar_etapa(
@@ -889,6 +892,7 @@ def processar_publicacao(
 ):
     """Executa o pipeline e sempre limpa os arquivos temporários criados."""
 
+    bloquear_execucao_local(video)
     arquivos_temporarios = []
     try:
         return _processar_publicacao(

@@ -138,6 +138,9 @@ class EmissorAutorizacaoSupervisionada:
         """Emite autorização curta, assinada e vinculada aos dados confirmados."""
 
         self._validar_contexto_operador(contexto_operador)
+        # Namespace reservado da ingestão local: preparação 04A nunca emite autorização.
+        if isinstance(conteudo_id, str) and conteudo_id.startswith('creatoros_'):
+            raise ErroAutorizacaoSupervisionada('local_execution_blocked', 'publicação local bloqueada nesta fase')
         if (
             not isinstance(validade_segundos, int)
             or isinstance(validade_segundos, bool)

@@ -1,5 +1,10 @@
 # Contrato público de ingestão local — v1
 
+Preparação de mídia e prévia local/NAS após a ingestão têm contrato separado:
+[preparacao-midia-local-v1.md](preparacao-midia-local-v1.md), AT-INT-04A.
+As limitações históricas da ingestão inicial não impõem IDs Drive à nova prévia.
+O contrato original abaixo permanece imutável; preparação não autoriza execução.
+
 ## Escopo e entrada pública
 
 ```python

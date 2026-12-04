@@ -45,6 +45,11 @@ class InterfaceAutoTube:
         from core.revisao_ingestao_local import consultar_revisao_ingestao_local
         return consultar_revisao_ingestao_local(intent_id, update_id)
 
+    def preparar_midia_local(self, entrada):
+        """Valida a mídia da revisão corrente sem copiar, autorizar ou publicar."""
+        from core.origem_midia import preparar_midia_local
+        return preparar_midia_local(entrada)
+
     def solicitar_publicacao(
         self,
         conteudo_id,
