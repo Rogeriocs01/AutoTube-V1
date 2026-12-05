@@ -8,6 +8,10 @@ venv/
 env/
 
 # Tokens OAuth
+oauth-youtube/
+*.client.bin
+*.state.bin
+*.lock.bin
 token_drive.json
 token_youtube.json
 token_*.json

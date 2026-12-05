@@ -53,6 +53,11 @@ def obter_configuracao_youtube():
     return youtube
 
 
+def criar_cliente_youtube(credenciais):
+    """Cliente compartilhado; autenticar e decidir capacidades é responsabilidade do chamador."""
+    return build('youtube', 'v3', credentials=credenciais, cache_discovery=False)
+
+
 def conectar_youtube():
     configuracao = (
         obter_configuracao_youtube()
@@ -68,11 +73,7 @@ def conectar_youtube():
     if credenciais is None:
         return None
 
-    return build(
-        "youtube",
-        "v3",
-        credentials=credenciais,
-    )
+    return criar_cliente_youtube(credenciais)
 
 
 def listar_canais_youtube():

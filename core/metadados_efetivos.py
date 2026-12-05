@@ -109,7 +109,8 @@ def construir_metadados_efetivos(payload, current, parametros, snapshot, *, thum
         errors.append(erro_estruturado('thumbnail_invalid', 'thumbnail'))
     body = {'snippet': {'title': metadata['title'], 'description': description,
                         'tags': metadata['tags'], 'categoryId': category},
-            'status': {'privacyStatus': metadata['visibility'], 'selfDeclaredMadeForKids': False}}
+            'status': {'privacyStatus': metadata['visibility'],
+                       **({'selfDeclaredMadeForKids': metadata['made_for_kids']} if type(metadata.get('made_for_kids')) is bool else {})}}
     binding = {key: current[key] for key in ('content_id', 'intent_id', 'intent_revision', 'video_id',
                 'video_revision', 'project_id', 'fingerprint', 'media')}
     binding['snapshot_fingerprint'] = snapshot
@@ -131,7 +132,7 @@ def construir_metadados_efetivos(payload, current, parametros, snapshot, *, thum
             'visibility': 'REMOTE_VALIDATION_REQUIRED', 'format': 'PLATFORM_CLASSIFIED'},
         'errors': errors, 'ready_for_simulation': not errors,
         'remote_validation_required': ['category', 'visibility', 'channel'] + (['playlist'] if metadata['playlist'] else []),
-        'format': metadata['format'], 'made_for_kids_policy': 'FALSE_COMPATIBILITY_V1',
+        'format': metadata['format'], 'made_for_kids_policy': 'EXPLICIT_OPERATOR_DECISION' if type(metadata.get('made_for_kids')) is bool else 'OPERATOR_DECISION_REQUIRED',
         'authentication_verified': False, 'authorization_created': False, 'execution_allowed': False,
         'publication_allowed': False, 'publication_created': False, 'queue_created': False}
     for error in errors:

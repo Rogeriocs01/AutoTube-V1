@@ -23,7 +23,8 @@ seu SQLite: consome exclusivamente a interface oficial no worker isolado.
   `video_revision`, `project_id`, `media`, `fingerprint`, `snapshot_fingerprint`.
 - `destination`: `platform=YOUTUBE`, projeto e `channel_id` solicitado;
   `channel_verified=false`. Projeto local não comprova canal autenticado.
-- `integrated_metadata`: cópia exata dos nove campos do ledger corrente.
+- `integrated_metadata`: cópia exata dos nove campos históricos e do campo
+  opcional `made_for_kids` do ledger corrente (extensão AT-INT-04C).
 - `youtube.videos_insert`: `{part: "snippet,status", body: {snippet, status}}`,
   ou `null` se não existir payload de inserção localmente válido.
 - `youtube.playlist`: operação `playlistItems.insert`, referência original,
@@ -82,10 +83,24 @@ consulta de rede ou fallback para categoria do projeto. Disponibilidade e
 atribuição por país/canal ainda exigem validação remota futura. Alterar catálogo
 ou regra de transformação exige nova política e atualização do consumidor.
 
-`selfDeclaredMadeForKids=false` permanece a compatibilidade atual do uploader,
-explicitada por `made_for_kids_policy=FALSE_COMPATIBILITY_V1`. Não foi inferida
-classificação etária da mídia. Essa limitação deve ser revista antes de liberar
-qualquer publicação real; não foi acrescentado campo ao contrato de ingestão.
+### Classificação explícita — extensão AT-INT-04C
+
+`metadata.made_for_kids` opcional aceita somente booleano ou `null`. `true` e
+`false` propagam literalmente para `status.selfDeclaredMadeForKids`, com política
+por campo `EXPLICIT_OPERATOR_DECISION`. Ausência/`null` omite essa propriedade,
+com `OPERATOR_DECISION_REQUIRED`; nunca presume `false`. Strings e inteiros são
+recusados. Rascunhos existentes não são reclassificados ou migrados.
+
+O envelope v1 permanece; a política etária anterior é substituída explicitamente
+pelas políticas por campo acima e o fingerprint cobre o corpo resultante. Prévias
+anteriores precisam ser refeitas pelo comando existente de preparação. Isso não
+migra dados nem libera execução. O caminho legado Drive mantém sua compatibilidade;
+a decisão explícita nova se aplica à ingestão local/Creator OS.
+
+A confirmação autenticada aparece no contrato separado de conexão descrito em
+`AT-INT-04C-checkpoint.md`. Os indicadores de autenticação deste compilador offline
+continuam falsos: não representam o estado da conexão OAuth nem são substituídos
+silenciosamente por evidências autenticadas.
 
 ## Fronteira do uploader e pós-upload
 

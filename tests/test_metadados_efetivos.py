@@ -37,7 +37,7 @@ class MetadadosEfetivosTests(unittest.TestCase):
         self.assertEqual(effective['youtube']['videos_insert']['body'], {
             'snippet': {'title': 'Título íntegro', 'description': 'Descrição\n#original\n\n#outra',
                         'tags': ['tag nativa', 'outra'], 'categoryId': '22'},
-            'status': {'privacyStatus': 'private', 'selfDeclaredMadeForKids': False}})
+            'status': {'privacyStatus': 'private'}})
         self.assertTrue(effective['ready_for_simulation'])
         self.assertFalse(effective['execution_allowed'])
         self.assertFalse(effective['publication_allowed'])
@@ -53,6 +53,27 @@ class MetadadosEfetivosTests(unittest.TestCase):
         self.assertEqual(effective['youtube']['videos_insert']['body']['snippet']['description'],
                          'Literal  \n#Original texto #outraExtra\n\n#outra')
         self.assertEqual(effective['integrated_metadata']['hashtags'], ['#original', '#outra', '#outra'])
+
+    def test_classificacao_infantil_explicita_propaga(self):
+        self.payload['metadata']['made_for_kids'] = True
+        effective = self.preview()['metadados_efetivos']
+        self.assertIs(effective['youtube']['videos_insert']['body']['status']['selfDeclaredMadeForKids'], True)
+
+    def test_classificacao_nao_infantil_explicita_propaga(self):
+        self.payload['metadata']['made_for_kids'] = False
+        effective = self.preview()['metadados_efetivos']
+        self.assertIs(effective['youtube']['videos_insert']['body']['status']['selfDeclaredMadeForKids'], False)
+
+    def test_classificacao_ausente_nao_e_convertida_em_nao_infantil(self):
+        effective = self.preview()['metadados_efetivos']
+        self.assertNotIn('selfDeclaredMadeForKids', effective['youtube']['videos_insert']['body']['status'])
+
+    def test_classificacao_invalida_nao_e_coagida_para_booleano(self):
+        from core.ingestao_local import ErroIngestaoLocal
+        for invalid in ('false', 0, 1, [], {}):
+            self.payload['metadata']['made_for_kids'] = invalid
+            with self.assertRaises(ErroIngestaoLocal):
+                self.ingest()
 
     def test_categoria_explicita_e_privacidade_nao_sobrescritas(self):
         self.payload['metadata'].update(category='Ciência e tecnologia', visibility='unlisted', playlist='')

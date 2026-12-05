@@ -145,3 +145,86 @@ def obter_credenciais_youtube():
             f"YouTube - {projeto['nome']}"
         ),
     )
+
+
+class OAuthYouTubeInstalado:
+    """Primitivas OAuth existentes, sem fallback implícito para navegador.
+
+    A política/persistência isolada vive em ConexaoYouTube. Este adaptador
+    não é chamado por consulta passiva. Somente leitura nesta fase.
+    """
+
+    def connect(self, client, scopes):
+        flow = InstalledAppFlow.from_client_config(client, scopes, autogenerate_code_verifier=True)
+        return flow.run_local_server(host='127.0.0.1', bind_addr='127.0.0.1', port=0,
+            open_browser=True, authorization_prompt_message='',
+            success_message='Autorização recebida. Retorne ao Creator OS para conferir o canal.',
+            timeout_seconds=120, prompt='consent select_account', access_type='offline')
+
+    def restore(self, value):
+        from core.armazenamento_oauth import ErroConexao
+        if value.get('token_uri') != 'https://oauth2.googleapis.com/token':
+            raise ErroConexao('reconnect_required')
+        return Credentials.from_authorized_user_info(value)
+
+    def refresh(self, credentials):
+        from google.auth.exceptions import RefreshError
+        from core.armazenamento_oauth import ErroConexao
+        try:
+            credentials.refresh(Request())
+        except RefreshError:
+            raise ErroConexao('reconnect_required') from None
+
+    def _list(self, credentials, resource, **parameters):
+        from core.youtube import criar_cliente_youtube
+        from core.armazenamento_oauth import ErroConexao
+        from google.auth.exceptions import RefreshError
+        client = criar_cliente_youtube(credentials)
+        try:
+            items, seen = [], set()
+            while True:
+                result = getattr(client, resource)().list(**parameters).execute(num_retries=0)
+                if not isinstance(result, dict) or not isinstance(result.get('items'), list):
+                    raise ErroConexao('connection_unavailable')
+                items.extend(result['items'])
+                token = result.get('nextPageToken')
+                if not token:
+                    return items
+                if token in seen or len(seen) >= 100:
+                    raise ErroConexao('catalog_incomplete')
+                seen.add(token); parameters['pageToken'] = token
+        except RefreshError:
+            raise ErroConexao('reconnect_required') from None
+        except Exception as error:
+            if isinstance(error, ErroConexao):
+                raise
+            status = getattr(getattr(error, 'resp', None), 'status', None)
+            reasons = set()
+            try:
+                import json
+                details = json.loads(getattr(error, 'content', b'{}')).get('error', {}).get('errors', [])
+                reasons = {item.get('reason') for item in details if isinstance(item, dict)}
+            except (AttributeError, TypeError, ValueError):
+                pass
+            raise ErroConexao('reconnect_required' if status == 401 else
+                              'quota_unavailable' if status == 403 and reasons & {'quotaExceeded', 'dailyLimitExceeded', 'rateLimitExceeded', 'userRateLimitExceeded'} else
+                              'permission_insufficient' if status == 403 else 'connection_unavailable') from None
+        finally:
+            client.close()
+
+    def channels(self, credentials):
+        return [{'id': item['id'], 'name': item['snippet']['title'],
+                 'long_uploads': item.get('status', {}).get('longUploadsStatus', 'unknown')}
+                for item in self._list(credentials, 'channels', part='id,snippet,status', mine=True, maxResults=50)]
+
+    def categories(self, credentials, region):
+        from core.armazenamento_oauth import ErroConexao
+        items = self._list(credentials, 'videoCategories', part='snippet', regionCode=region, hl='pt_BR')
+        if any(type(item.get('snippet', {}).get('assignable')) is not bool for item in items):
+            raise ErroConexao('catalog_incomplete')
+        return [{'id': item['id'], 'name': item['snippet']['title']}
+                for item in items if item['snippet']['assignable']]
+
+    def playlists(self, credentials):
+        return [{'id': item['id'], 'name': item['snippet']['title']}
+                for item in self._list(credentials, 'playlists', part='id,snippet', mine=True, maxResults=50)]

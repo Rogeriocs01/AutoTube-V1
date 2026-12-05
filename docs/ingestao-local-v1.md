@@ -60,6 +60,9 @@ $env:AUTOTUBE_INGESTION_ROOTS = '{"finalizados":"\\\\servidor\\midias\\finalizad
 
 Todos os campos mostrados são obrigatórios; `thumbnail` pode ser `null` e
 `playlist` pode ser string vazia. Campos desconhecidos são rejeitados, não descartados.
+Extensão AT-INT-04C: somente `metadata.made_for_kids` é opcional adicional,
+booleano ou `null`. Ausência/`null` preserva decisão pendente, sem conversão para
+`false`; a decisão explícita participa dos fingerprints e da revisão CAS existente.
 Exemplo esquemático — o SHA deve ser substituído pelo digest real do arquivo:
 
 ```json

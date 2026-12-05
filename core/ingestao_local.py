@@ -84,7 +84,11 @@ def _contrato(entrada):
             _erro('contract_invalid')
     _referencia(entrada['media'])
     metadata = entrada['metadata']
-    _objeto(metadata, 'title description tags hashtags category playlist visibility format thumbnail')
+    required = set('title description tags hashtags category playlist visibility format thumbnail'.split())
+    if type(metadata) is not dict or not required <= set(metadata) or set(metadata) - required - {'made_for_kids'}:
+        _erro('contract_invalid')
+    if metadata.get('made_for_kids') is not None and type(metadata['made_for_kids']) is not bool:
+        _erro('contract_invalid')
     for key, limit in (('title', 200), ('description', 10000), ('category', 200), ('playlist', 500)):
         _texto(metadata[key], limit, vazio=key in ('description', 'playlist'))
     for key in ('tags', 'hashtags'):

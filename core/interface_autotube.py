@@ -30,6 +30,11 @@ class InterfaceAutoTube:
         from core.ingestao_local import registrar_projeto_local
         return registrar_projeto_local(projeto_id, nome)
 
+    def conexao_youtube(self, action, project_id, account=None, **parameters):
+        """OAuth/identidade separados: status é passivo; demais ações explícitas, sem publicação."""
+        from core.conexao_youtube import ConexaoYouTube
+        return ConexaoYouTube().operar(action, project_id, account, **parameters)
+
     def consultar_ingestao_local(self, intent_id):
         """Consulta isolada somente leitura; não migra schema nem cria conteúdo."""
         from core.ingestao_local import consultar_ingestao_local
