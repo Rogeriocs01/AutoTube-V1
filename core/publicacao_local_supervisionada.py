@@ -137,20 +137,10 @@ class PublicacaoLocalSupervisionada:
         if job is None:
             _erro('publication_not_found')
         steps = listar_etapas(record['publicacao_id'])
-        progress = 100 if job.get('external_id') else 0
-        if not progress:
-            data, _ = _configuracao(verificar_disponibilidade_raizes=False)
-            with _leitura(data) as conn:
-                latest = conn.execute('''SELECT detalhes FROM historico_publicacao
-                    WHERE publicacao_id=? AND etapa='UPLOAD' AND mensagem='Progresso do envio privado.'
-                    ORDER BY id DESC LIMIT 1''', (job['id'],)).fetchone()
-            if latest:
-                try:
-                    value = json.loads(latest['detalhes']).get('progress_percent')
-                    if type(value) is int and 0 <= value <= 100:
-                        progress = value
-                except (ValueError, TypeError, AttributeError):
-                    pass
+        from core.painel_publicacoes import progresso_persistido
+        data, _ = _configuracao(verificar_disponibilidade_raizes=False)
+        with _leitura(data) as conn:
+            progress = progresso_persistido(conn, job['id'], job.get('external_id'))
         status = job['status']
         messages = {'CONCLUIDO': 'Vídeo enviado como privado. Confira o processamento no YouTube Studio.',
             'PROCESSANDO': 'Envio em andamento. Não repita a operação.',

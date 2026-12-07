@@ -40,6 +40,11 @@ class InterfaceAutoTube:
         from core.ingestao_local import consultar_ingestao_local
         return consultar_ingestao_local(intent_id)
 
+    def monitorar_publicacoes(self, entrada):
+        """Fila/histórico operacionais, somente leitura e sem carregar o motor."""
+        from core.painel_publicacoes import consultar_publicacoes
+        return consultar_publicacoes(entrada)
+
     def publicacao_local_supervisionada(self, action, entrada):
         """Piloto privado explícito; consulta nunca executa ou repete upload."""
         from core.publicacao_local_supervisionada import PublicacaoLocalSupervisionada
