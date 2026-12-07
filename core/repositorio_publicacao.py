@@ -188,6 +188,7 @@ def criar_solicitacao_atomica(
     snapshot_esperado=None,
     autorizacao_auditoria=None,
     validar_autorizacao_transacional=None,
+    permissao_local=None,
 ):
     """Cria publicação, fila, etapas e histórico em uma transação."""
 
@@ -239,7 +240,8 @@ def criar_solicitacao_atomica(
                     != identidade_serializada
                 ):
                     raise ConflitoIdempotenciaError()
-                bloquear_execucao_local(dict(local) if local else {'id': conteudo_id})
+                if permissao_local is None:
+                    bloquear_execucao_local(dict(local) if local else {'id': conteudo_id})
                 conexao.commit()
                 return (
                     json.loads(registro_idempotente["resultado_criacao"]),
@@ -291,7 +293,11 @@ def criar_solicitacao_atomica(
             if not hmac.compare_digest(snapshot_atual, snapshot_esperado):
                 raise SnapshotDesatualizadoError()
 
-        bloquear_execucao_local(dict(local) if local else {'id': conteudo_id})
+        if permissao_local is None:
+            bloquear_execucao_local(dict(local) if local else {'id': conteudo_id})
+        else:
+            from core.publicacao_local_supervisionada import validar_permissao_local
+            validar_permissao_local(permissao_local, conexao, conteudo_id)
         cursor = conexao.execute(
             """
             SELECT id, status, external_id
@@ -452,7 +458,7 @@ def criar_solicitacao_atomica(
         conexao.close()
 
 
-def adquirir_execucao(publicacao_id):
+def adquirir_execucao(publicacao_id, *, permissao_local=None):
     """Adquire atomicamente o direito exclusivo de executar um job."""
 
     agora = agora_iso()
@@ -493,14 +499,18 @@ def adquirir_execucao(publicacao_id):
 
         from core.origem_midia import bloquear_execucao_local
         local = conexao.execute('SELECT id, origem FROM conteudos WHERE id=?', (estado['conteudo_id'],)).fetchone()
-        bloquear_execucao_local(dict(local) if local else {'id': estado['conteudo_id']})
+        if permissao_local is None:
+            bloquear_execucao_local(dict(local) if local else {'id': estado['conteudo_id']})
+        else:
+            from core.publicacao_local_supervisionada import validar_permissao_local
+            validar_permissao_local(permissao_local, conexao, estado['conteudo_id'], publicacao_id)
         status_publicacao = str(estado["status_publicacao"] or "").upper()
         status_fila = str(estado["status_fila"] or "").upper()
         external_id = str(estado["external_id"] or "").strip()
         tentativas = estado["tentativas"] or 0
         max_tentativas = estado["max_tentativas"] or 0
 
-        if estado["execucao_supervisionada_bloqueada"]:
+        if estado["execucao_supervisionada_bloqueada"] and permissao_local is None:
             raise RuntimeError(
                 "supervision_execution_blocked: "
                 "solicitação supervisionada não pode ser executada"

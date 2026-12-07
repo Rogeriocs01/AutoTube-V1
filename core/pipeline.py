@@ -34,14 +34,14 @@ NOMES_PRIVACIDADE = {
 
 
 @contextmanager
-def preparar_publicacao_local(entrada, parametros):
+def preparar_publicacao_local(entrada, parametros, *, execucao=False):
     """Compila metadados no motor existente mantendo os leases ativos.
 
     Não conecta ao cliente, autentica ou concede autorização de execução.
     """
     from core.metadados_efetivos import preparar_metadados_efetivos
     from core.snapshot_publicacao import calcular_fingerprint_snapshot
-    with preparar_midia_pipeline(entrada) as prepared:
+    with preparar_midia_pipeline(entrada, liberar_banco=execucao) as prepared:
         snapshot = calcular_fingerprint_snapshot(prepared.conteudo, prepared.metadados, parametros)
         with preparar_metadados_efetivos(prepared, parametros, snapshot) as effective:
             yield prepared, effective
@@ -905,9 +905,23 @@ def processar_publicacao(
     metadados_override=None,
     callback_etapa=None,
     canal_id_solicitado=None,
+    execucao_local=None,
 ):
     """Executa o pipeline e sempre limpa os arquivos temporários criados."""
 
+    if execucao_local is not None:
+        from core.publicacao_local_supervisionada import validar_permissao_local
+        validar_permissao_local(execucao_local, conteudo_id=video.get('conteudo_id'))
+        if privacidade != 'private' or canal_id_solicitado != execucao_local.parametros['canal_id']:
+            raise ValueError('private_only')
+        try:
+            youtube_id = publicar_video(execucao_local.prepared.caminho, '',
+                privacidade='private', metadados_efetivos=execucao_local.effective,
+                _permissao_local=execucao_local, callback_etapa=callback_etapa)
+            return ResultadoPublicacao.sucesso_publicacao(video_id, youtube_id, None, None, None)
+        except Exception as error:
+            return ResultadoPublicacao.falha('Resultado do envio exige reconciliação; não repita.',
+                video_id=video_id, youtube_id=getattr(error, 'youtube_id', None), etapa='upload_incerto')
     bloquear_execucao_local(video)
     arquivos_temporarios = []
     try:

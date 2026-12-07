@@ -256,9 +256,43 @@ def publicar_video(
     privacidade: str | None = None,
     *,
     metadados_efetivos=None,
+    _permissao_local=None,
+    callback_etapa=None,
 ):
     # 04B compila e testa a fronteira, mas NÃO habilita o uploader para ingestão.
     if metadados_efetivos is not None:
+        if _permissao_local is not None:
+            from core.publicacao_local_supervisionada import validar_permissao_local, UploadLocalIncerto
+            from googleapiclient.http import MediaIoBaseUpload
+            validar_permissao_local(_permissao_local, conteudo_id=metadados_efetivos['binding']['content_id'])
+            if (metadados_efetivos != _permissao_local.effective or privacidade != 'private'
+                    or caminho_video != _permissao_local.prepared.caminho):
+                raise ValueError('authorization_mismatch')
+            youtube_id = None
+            if not callable(callback_etapa):
+                raise ValueError('audit_callback_required')
+            try:
+                callback_etapa('UPLOAD', 'PROCESSANDO', 'Enviando vídeo privado.')
+                with caminho_video.open('rb') as stream:
+                    media = MediaIoBaseUpload(stream, mimetype='video/*', chunksize=8 * 1024 * 1024, resumable=True)
+                    request = _criar_requisicao_video(_permissao_local.client, media, metadados_efetivos=metadados_efetivos)
+                    response = None
+                    last_progress = -1
+                    while response is None:
+                        progress, response = request.next_chunk(num_retries=0)
+                        if progress:
+                            percent = max(0, min(100, int(progress.progress() * 100)))
+                            if percent != last_progress:
+                                callback_etapa('UPLOAD', 'PROCESSANDO', 'Enviando vídeo privado.', {'progress_percent': percent})
+                                last_progress = percent
+                    import re
+                    if not isinstance(response, dict) or not re.fullmatch(r'[A-Za-z0-9_-]{11}', str(response.get('id', ''))):
+                        raise ValueError('result_unknown')
+                    youtube_id = response['id']
+                    callback_etapa('UPLOAD', 'CONCLUIDO', 'Vídeo enviado como privado.', {'youtube_id': youtube_id})
+                    return youtube_id
+            except Exception:
+                raise UploadLocalIncerto(youtube_id) from None
         from core.origem_midia import bloquear_execucao_local
         bloquear_execucao_local({'origem': 'CREATOR_OS_LOCAL_V1'})
     if not caminho_video.exists():

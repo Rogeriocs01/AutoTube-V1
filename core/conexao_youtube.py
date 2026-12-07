@@ -2,12 +2,14 @@
 import json
 import re
 import secrets
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from time import perf_counter
 
 from core.armazenamento_oauth import CofreOAuth, ErroConexao, _id
 
 READ_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly'
+UPLOAD_SCOPE = 'https://www.googleapis.com/auth/youtube.upload'
 MESSAGES = {
     'disconnected': 'Conta não conectada.', 'verified': 'Canal verificado.',
     'connected': 'Conta conectada. Verifique a identidade ao preparar.',
@@ -71,6 +73,13 @@ class ConexaoYouTube:
                 or data.get('token_uri') != 'https://oauth2.googleapis.com/token'):
             raise ErroConexao('desktop_client_required')
         with self.cofre.exclusivo(project):
+            previous = self.cofre.ler(project, 'client')
+            if previous is not None and previous != client:
+                document = self._document(project)
+                for item in document['accounts'].values():
+                    item.clear()
+                    item['state'] = 'reconnect_required'
+                self.cofre.salvar(project, 'state', document)
             self.cofre.salvar(project, 'client', client)
 
     def _document(self, project):
@@ -162,16 +171,48 @@ class ConexaoYouTube:
                 catalogs[key] = dict(previous, available=False, source='cached' if previous.get('items') else 'unavailable',
                                      code='catalog_unavailable')
 
+    @contextmanager
+    def cliente_publicacao(self, project, expected_channel):
+        """Sem OAuth implícito. Lock do cofre e identidade remota até terminar."""
+        from core.youtube import criar_cliente_youtube
+        _id(project)
+        with self.cofre.exclusivo(project):
+            document = self._document(project)
+            data = document['accounts'].get(document.get('active_account', 'main')) or {}
+            credential = data.get('credential')
+            if document['expected_channel_id'] != expected_channel or not credential:
+                raise ErroConexao('channel_mismatch' if document['expected_channel_id'] else 'reconnect_required')
+            upload_scopes = {UPLOAD_SCOPE, 'https://www.googleapis.com/auth/youtube', 'https://www.googleapis.com/auth/youtube.force-ssl'}
+            if (data.get('state') in {'channel_mismatch', 'identity_confirmation_required', 'connecting', 'reconnect_required'}
+                    or not self._allows_read(credential) or not set(credential.get('granted') or []) & upload_scopes):
+                raise ErroConexao('permission_insufficient')
+            backend = self._backend()
+            credentials = backend.restore(credential['authorized_user'])
+            if _date(credential['expiry']) <= _now() + timedelta(seconds=120):
+                backend.refresh(credentials)
+            data['credential'] = self._credential(credentials, credential)
+            self._verify(document, data, credentials)
+            self.cofre.salvar(project, 'state', document)
+            if data['state'] != 'verified' or data['observed']['id'] != expected_channel:
+                raise ErroConexao('channel_mismatch')
+            if not self._allows_read(data['credential']) or not set(data['credential']['granted']) & upload_scopes:
+                raise ErroConexao('permission_insufficient')
+            client = criar_cliente_youtube(credentials)
+            try:
+                yield client
+            finally:
+                client.close()
+
     def operar(self, action, project, account=None, *, confirmed=False, verification_id=None, region=None):
         _id(project)
         if account is not None:
             _id(account)
-        if action not in {'status', 'connect', 'reconnect', 'verify', 'refresh', 'confirm_identity', 'disconnect', 'catalogs'}:
+        if action not in {'status', 'connect', 'reconnect', 'grant_upload', 'verify', 'refresh', 'confirm_identity', 'disconnect', 'catalogs'}:
             raise ErroConexao('invalid_connection_request')
         if action == 'status':
             document = self._document(project)
             return self._view(document, account or document.get('active_account', 'main'))
-        if action in {'connect', 'reconnect', 'disconnect', 'confirm_identity'} and confirmed is not True:
+        if action in {'connect', 'reconnect', 'grant_upload', 'disconnect', 'confirm_identity'} and confirmed is not True:
             raise ErroConexao('confirmation_required')
         if region is not None and (not isinstance(region, str) or not re.fullmatch('[A-Z]{2}', region)):
             raise ErroConexao('region_invalid')
@@ -188,7 +229,7 @@ class ConexaoYouTube:
                 self.cofre.salvar(project, 'state', document)
                 return self._view(document, account)
             document['active_account'] = account
-            if action in {'connect', 'reconnect'}:
+            if action in {'connect', 'reconnect', 'grant_upload'}:
                 client = self.cofre.ler(project, 'client')
                 if not client:
                     return dict(self._view(document, account), state='client_configuration_required',
@@ -200,14 +241,17 @@ class ConexaoYouTube:
             credentials = None
             try:
                 backend = self._backend()
-                if action in {'connect', 'reconnect'}:
-                    credentials = backend.connect(client, [READ_SCOPE])
+                if action in {'connect', 'reconnect', 'grant_upload'}:
+                    upload_requested = action == 'grant_upload' or UPLOAD_SCOPE in (data.get('credential') or {}).get('granted', [])
+                    credentials = backend.connect(client, [READ_SCOPE, UPLOAD_SCOPE] if upload_requested else [READ_SCOPE])
                 else:
                     credentials = backend.restore(data['credential']['authorized_user'])
                     if action == 'refresh' or _date(data['credential']['expiry']) <= _now() + timedelta(seconds=120):
                         backend.refresh(credentials)
                 data['credential'] = self._credential(credentials, data.get('credential'))
                 if not self._allows_read(data['credential']):
+                    raise ErroConexao('permission_insufficient')
+                if action == 'grant_upload' and not set(data['credential']['granted']) & {UPLOAD_SCOPE, 'https://www.googleapis.com/auth/youtube', 'https://www.googleapis.com/auth/youtube.force-ssl'}:
                     raise ErroConexao('permission_insufficient')
                 if action == 'confirm_identity':
                     if (before.get('state') != 'identity_confirmation_required' or not verification_id

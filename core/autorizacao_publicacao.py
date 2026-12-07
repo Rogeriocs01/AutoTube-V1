@@ -134,12 +134,17 @@ class EmissorAutorizacaoSupervisionada:
         agendado_para,
         snapshot_fingerprint,
         validade_segundos=60,
+        *,
+        _piloto_local=False,
     ):
         """Emite autorização curta, assinada e vinculada aos dados confirmados."""
 
         self._validar_contexto_operador(contexto_operador)
         # Namespace reservado da ingestão local: preparação 04A nunca emite autorização.
-        if isinstance(conteudo_id, str) and conteudo_id.startswith('creatoros_'):
+        if _piloto_local and (not str(conteudo_id).startswith('creatoros_') or plataforma != 'YOUTUBE'
+                              or privacidade != 'private' or agendado_para is not None):
+            raise ErroAutorizacaoSupervisionada('private_only', 'piloto exclusivo privado, sem agendamento')
+        if not _piloto_local and isinstance(conteudo_id, str) and conteudo_id.startswith('creatoros_'):
             raise ErroAutorizacaoSupervisionada('local_execution_blocked', 'publicação local bloqueada nesta fase')
         if (
             not isinstance(validade_segundos, int)

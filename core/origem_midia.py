@@ -6,7 +6,7 @@ Evidência serializada é observação, nunca um lease ou autorização reutiliz
 """
 import ctypes
 import re
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -95,11 +95,12 @@ class MidiaPreparada:
 
 
 @contextmanager
-def preparar_referencia(entrada):
+def preparar_referencia(entrada, *, liberar_banco=False):
     """Lease interno de mídia verificada; caminho original nunca pertence à limpeza."""
     request = _entrada(entrada)
     data, roots = _configuracao(verificar_disponibilidade_raizes=False)
-    with _leitura(data) as conn:
+    with ExitStack() as banco, ExitStack() as leases:
+        conn = banco.enter_context(_leitura(data))
         payload, current, conteudo = _atual(conn, request['content_id'])
         if (payload['intent_revision'] != request['expected_revision']
                 or current['fingerprint'] != request['expected_fingerprint']):
@@ -108,16 +109,21 @@ def preparar_referencia(entrada):
         # Mesma política de caminhos da ingestão; não admite uma referência nova.
         _caminho(ref, roots, False)
         origin = classificar_arquivo(roots[ref['root_id']])
-        with _verificar(ref, roots) as path:
-            identity = {k: current[k] for k in ('content_id', 'intent_id', 'intent_revision',
-                       'video_id', 'video_revision', 'project_id', 'fingerprint', 'media')}
-            evidence = dict(identity, schema_version=1, status='MEDIA_VALIDATED', origin=origin,
-                            media_fingerprint=_fingerprint(identity), staging='NOT_REQUIRED',
-                            validated_at=datetime.now(timezone.utc).isoformat(),
-                            publication_allowed=False, execution_allowed=False, authorization_created=False,
-                            publication_created=False, queue_created=False)
-            metadata = dict(conn.execute('SELECT * FROM metadados WHERE conteudo_id=?', (request['content_id'],)).fetchone())
-            yield MidiaPreparada(path, evidence, incluir_revisao_ingestao(conn, conteudo), metadata, payload, current)
+        path = leases.enter_context(_verificar(ref, roots))
+        identity = {k: current[k] for k in ('content_id', 'intent_id', 'intent_revision',
+                   'video_id', 'video_revision', 'project_id', 'fingerprint', 'media')}
+        evidence = dict(identity, schema_version=1, status='MEDIA_VALIDATED', origin=origin,
+                        media_fingerprint=_fingerprint(identity), staging='NOT_REQUIRED',
+                        validated_at=datetime.now(timezone.utc).isoformat(),
+                        publication_allowed=False, execution_allowed=False, authorization_created=False,
+                        publication_created=False, queue_created=False)
+        metadata = dict(conn.execute('SELECT * FROM metadados WHERE conteudo_id=?', (request['content_id'],)).fetchone())
+        prepared = MidiaPreparada(path, evidence, incluir_revisao_ingestao(conn, conteudo), metadata, payload, current)
+        if liberar_banco:
+            # Execução usa CAS transacional, não um SQLite immutable aberto durante escrita.
+            # O lease da mídia permanece ativo, inclusive durante o upload.
+            banco.close()
+        yield prepared
 
 
 def preparar_midia_local(entrada):

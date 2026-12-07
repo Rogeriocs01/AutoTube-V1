@@ -40,6 +40,20 @@ class InterfaceAutoTube:
         from core.ingestao_local import consultar_ingestao_local
         return consultar_ingestao_local(intent_id)
 
+    def publicacao_local_supervisionada(self, action, entrada):
+        """Piloto privado explícito; consulta nunca executa ou repete upload."""
+        from core.publicacao_local_supervisionada import PublicacaoLocalSupervisionada
+        service = PublicacaoLocalSupervisionada()
+        if action == 'prepare':
+            return service.preparar(entrada)
+        if action == 'publish':
+            return service.publicar(entrada)
+        if action == 'status':
+            return service.consultar(entrada['intent_id'])
+        if action == 'reconcile':
+            return service.reconciliar(entrada)
+        raise ValueError('invalid_publication_action')
+
     def atualizar_ingestao_local(self, entrada):
         """Revisão explícita v1 de metadados, sem trocar mídia ou identidades."""
         from core.revisao_ingestao_local import atualizar_ingestao_local
